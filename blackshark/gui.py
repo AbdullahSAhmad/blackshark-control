@@ -52,7 +52,8 @@ ESPORTS = [(f"esports{i}", f"Esports {i}") for i in range(1, 6)]
 PRESET_LABEL = dict(MAIN_PRESETS + ESPORTS)
 BUILTIN = ("game", "music", "movie")
 
-IDLE_STEPS = [(0, "Never"), (15, "15 minutes"), (30, "30 minutes"), (45, "45 minutes"), (60, "1 hour")]
+IDLE_STEPS = [(0, "Never"), (5, "5 minutes"), (10, "10 minutes"), (15, "15 minutes"), (30, "30 minutes"),
+              (45, "45 minutes"), (60, "1 hour")]
 PROFILES = [("output:analog-stereo+input:mono-fallback", "Analog + mic"),
             ("output:iec958-stereo+input:mono-fallback", "Digital + mic")]
 
@@ -261,6 +262,46 @@ class Latest:
                 print("audio job failed:", e, file=sys.stderr)
 
 
+class IdleGuard:
+    """Lets the headset's own power-off timer run when nobody is using it.
+
+    An open Sound settings window keeps the mic streaming for its level meter,
+    which the headset counts as activity. Once nothing has really used the
+    headset for a while, detach those meters; put them back when it's in use."""
+
+    GRACE = 120  # seconds, so a meter someone is watching doesn't freeze
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.detached = []
+        self.watched = None  # meters seen by the last check
+        self.since = time.monotonic()
+
+    def check(self, enabled):
+        if not self.lock.acquire(blocking=False):
+            return
+        try:
+            usage = audio.headset_usage()
+            if usage is None:
+                return
+            in_use, meters = usage
+            now = time.monotonic()
+            key = sorted(str(m["serials"]) for m in meters)
+            if in_use or not enabled:
+                self.since = now
+                if self.detached:
+                    audio.reattach_meters(self.detached)
+                    self.detached = []
+            elif meters and key != self.watched:
+                self.since = now
+            elif meters and now - self.since >= self.GRACE:
+                audio.detach_meters(meters)
+                self.detached += meters
+            self.watched = key
+        finally:
+            self.lock.release()
+
+
 class MicMeter:
     """Live input level of the default source (the processed mic when enhancement is on)."""
 
@@ -319,6 +360,7 @@ class Controller:
         self.views = []
         self.worker = Worker(self._on_link, self._on_device_event)
         self.audio_jobs = Latest()
+        self.idle_guard = IdleGuard()
         self.retry_id = None
         self.low_warned = False
         self.user_touch = {}  # key -> monotonic time of the last local change
@@ -389,6 +431,10 @@ class Controller:
         if self.state["link"] == "ok":
             self.worker.submit(lambda d: (d.battery(), d.charging(), d.mic_muted()),
                                then=self._got_battery)
+        # Not worth powering off while charging, or with the timer set to Never.
+        s = self.state
+        enabled = s["link"] == "ok" and bool(s["idle"]) and not s["charging"]
+        threading.Thread(target=self.idle_guard.check, args=(enabled,), daemon=True).start()
         return True
 
     def _got_battery(self, r):

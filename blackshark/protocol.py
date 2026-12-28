@@ -75,7 +75,8 @@ PRESET_NAMES = {v: k for k, v in PRESETS.items()}
 EQ_BANDS = ("31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 EQ_MIN, EQ_MAX = -12, 12
 SIDETONE_MAX = 10
-IDLE_MIN, IDLE_MAX = 15, 60
+# Synapse only offers 15-60, but the headset honours 5 too (seen on firmware 2.5).
+IDLE_MIN, IDLE_MAX = 5, 60
 
 REMOTE_SETTLE = 0.035
 REPLY_TIMEOUT = 0.15
