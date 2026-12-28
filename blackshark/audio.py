@@ -146,6 +146,91 @@ def make_default():
         _run("pactl", "set-default-sink", sink)
 
 
+# -- activity (for auto power-off) -------------------------------------------
+
+def _pw_objects():
+    """PipeWire's object graph as {id: object}, or None if it can't be read."""
+    text = _run("pw-dump")
+    decoder, pos, objects = json.JSONDecoder(), 0, {}
+    try:
+        # If something changes mid-dump, pw-dump appends further JSON arrays.
+        while text[pos:].strip():
+            pos += len(text[pos:]) - len(text[pos:].lstrip())
+            batch, pos = decoder.raw_decode(text, pos)
+            for o in batch:
+                if o.get("info"):
+                    objects[o["id"]] = o
+                else:
+                    objects.pop(o["id"], None)
+    except ValueError:
+        return None
+    return objects or None
+
+
+def _is_type(obj, kind):
+    return obj.get("type", "").endswith(":" + kind)
+
+
+def headset_usage(objects=None):
+    """(in_use, meter_links): is anything really playing to or recording from
+    the headset, directly or through EasyEffects?
+
+    Level meters (the Sound settings window, pavucontrol) don't count as use,
+    but they hold the mic open, which stops the headset powering itself off.
+    Their links are returned so they can be detached. None if unknown."""
+    objects = objects or _pw_objects()
+    if objects is None:
+        return None
+    nodes = {i: o["info"].get("props", {}) for i, o in objects.items() if _is_type(o, "Node")}
+    links = [o["info"] for o in objects.values() if _is_type(o, "Link")]
+    headset = [i for i, p in nodes.items() if CARD_MATCH in str(p.get("node.name"))]
+
+    def streams(here, there):
+        """Links to app streams reachable from the headset in one direction."""
+        found, todo, seen = [], list(headset), set(headset)
+        while todo:
+            node = todo.pop()
+            for ln in links:
+                other = ln[there]
+                if ln[here] != node or other not in nodes:
+                    continue
+                if str(nodes[other].get("media.class")).startswith("Stream/"):
+                    found.append((other, ln))
+                elif other not in seen:
+                    seen.add(other)
+                    todo.append(other)
+        return found
+
+    in_use, meters = False, []
+    for node, ln in (streams("output-node-id", "input-node-id")
+                     + streams("input-node-id", "output-node-id")):
+        if str(nodes[node].get("resample.peaks")).lower() == "true":
+            meters.append({"out": ln["output-port-id"], "in": ln["input-port-id"],
+                           "serials": _port_serials(objects, ln)})
+        elif objects[node]["info"].get("state") == "running":
+            in_use = True
+    return in_use, meters
+
+
+def _port_serials(objects, link):
+    # Ids get reused, serials don't: they tell whether a port is still the same one.
+    return [objects.get(link[k], {}).get("info", {}).get("props", {}).get("object.serial")
+            for k in ("output-port-id", "input-port-id")]
+
+
+def detach_meters(meters):
+    for m in meters:
+        _run("pw-link", "-d", str(m["out"]), str(m["in"]))
+
+
+def reattach_meters(meters):
+    objects = _pw_objects() or {}
+    for m in meters:
+        now = _port_serials(objects, {"output-port-id": m["out"], "input-port-id": m["in"]})
+        if None not in now and now == m["serials"]:
+            _run("pw-link", str(m["out"]), str(m["in"]))
+
+
 # -- EasyEffects mic chain ---------------------------------------------------
 
 def easyeffects_available():

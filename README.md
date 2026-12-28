@@ -16,7 +16,7 @@ A Linux app for the **Razer BlackShark V2 Pro** wireless headset. Razer Synapse 
 - EQ presets: Game, Music, Movie, Custom and the five Esports profiles
 - A 10-band custom EQ you drag directly (or scroll / arrow keys)
 - Mic monitoring ("hear yourself", levels 1–10)
-- Auto power-off timer and Bluetooth do-not-disturb
+- Auto power-off after 5–60 minutes without audio, and Bluetooth do-not-disturb
 - Mic mute switch state, and presets changed with the headset's own EQ button
 
 **On your computer** (PipeWire + [EasyEffects](https://github.com/wwmm/easyeffects)):
@@ -36,7 +36,7 @@ blackshark-ctl status
 blackshark-ctl preset music          # game | music | movie | custom | esports1..5
 blackshark-ctl eq 3 2 0 0 -1 0 1 2 3 3
 blackshark-ctl sidetone 5            # 0 = off
-blackshark-ctl autooff 30            # 0 = never, 15-60
+blackshark-ctl autooff 10            # 0 = never, 5-60
 blackshark-ctl mic clear             # clear | natural | off
 ```
 
@@ -86,6 +86,7 @@ With voice enhancement on, apps record from **Easy Effects Source**, which the a
 - **Game, Music and Movie** are built into the headset's firmware and can't be read back, so the app shows them as built-in curves rather than sliders. **Custom** and the **Esports** profiles show their real curves.
 - **The volume wheel on the headset** changes volume inside the headset, and over the dongle it doesn't report its position to the computer, so the on-screen volume can't follow it.
 - **Volume is scaled in software** for this headset, the same in analog and digital mode, via a WirePlumber rule in `~/.config/wireplumber/`.
+- **Auto power-off** is the headset's own timer, and it only runs while nothing is streaming. An open Sound settings window keeps the mic streaming for its level meter, so after two unused minutes the app detaches that meter; it comes back when the headset is next in use. Apps that are playing or recording, even silently, keep the headset on.
 - **THX Spatial Audio** is proprietary Windows software and isn't available.
 
 ## How it works

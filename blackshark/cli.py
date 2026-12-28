@@ -35,7 +35,7 @@ def main(argv=None):
     sp.add_argument("name", choices=list(PRESETS))
     sp = sub.add_parser("eq", help="custom EQ, 10 values in dB (31Hz..16kHz)")
     sp.add_argument("bands", type=int, nargs=10)
-    sp = sub.add_parser("autooff", help="auto power-off minutes (0 = never, 15-60)")
+    sp = sub.add_parser("autooff", help="auto power-off minutes (0 = never, 5-60)")
     sp.add_argument("minutes", type=int)
     sp = sub.add_parser("dnd", help="Bluetooth do-not-disturb")
     sp.add_argument("state", choices=["on", "off"])
