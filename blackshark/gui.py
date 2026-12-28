@@ -372,6 +372,7 @@ class Controller:
         threading.Thread(target=self._watch_pulse, daemon=True).start()
         self.refresh_device()
         self.refresh_audio()
+        threading.Thread(target=audio.reset_hardware_volume, daemon=True).start()
         GLib.timeout_add_seconds(20, self._poll)
 
     # -- views ----------------------------------------------------------------
@@ -538,6 +539,10 @@ class Controller:
         self.update(**st)
         return False
 
+    def _sync_audio(self):
+        audio.sync_easyeffects_input()
+        audio.reset_hardware_volume()
+
     def _watch_pulse(self):
         """Follow volume/profile changes made elsewhere (media keys, Sound settings)."""
         pending = [False]
@@ -545,7 +550,7 @@ class Controller:
         def fire():
             pending[0] = False
             self.refresh_audio()
-            threading.Thread(target=audio.sync_easyeffects_input, daemon=True).start()
+            threading.Thread(target=self._sync_audio, daemon=True).start()
             return False
         while True:  # pactl exits when PipeWire restarts; reconnect
             try:

@@ -1,5 +1,6 @@
 """PipeWire / EasyEffects side: card profile, volumes and the mic processing chain."""
 
+import glob
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import subprocess
 import time
 
 CARD_MATCH = "BlackShark_V2_Pro"
+USB_ID = "1532:0555"
 EE_SOURCE = "easyeffects_source"
 EE_INPUT_DIR = os.path.expanduser("~/.config/easyeffects/input")
 
@@ -137,6 +139,40 @@ def set_output_volume(pct):
     sink = sink_name()
     if sink:
         _run("pactl", "set-sink-volume", sink, f"{int(pct)}%")
+
+
+# The dongle also has a hardware volume, which it remembers between computers.
+# We scale volume in software, so a low level left by another one (Synapse on
+# Windows, say) would cap the loudness here. Not 100%: firmware 2.6 is reported
+# to reach full loudness far below this, and to stop sending Volume Up at 100%.
+HW_VOLUME = 70
+
+
+def _alsa_card():
+    for path in glob.glob("/proc/asound/card*/usbid"):
+        try:
+            with open(path) as f:
+                if f.read().strip() == USB_ID:
+                    return re.search(r"card(\d+)", path).group(1)
+        except OSError:
+            continue
+    return None
+
+
+def reset_hardware_volume():
+    """Undo a hardware level stored in the dongle. True if it was changed."""
+    card, sink = _alsa_card(), sink_name()
+    if card is None or not sink:
+        return False
+    block = _run("pactl", "list", "sinks").split("Name: " + sink, 1)
+    flags = re.search(r"Flags: (.*)", block[1]) if len(block) == 2 else None
+    if not flags or "HW_VOLUME_CTRL" in flags.group(1):
+        return False  # without the software-volume rule, this is the system volume
+    level = re.search(r"\[(\d+)%\]", _run("amixer", "-c", card, "sget", "PCM"))
+    if not level or abs(int(level.group(1)) - HW_VOLUME) <= 1:
+        return False
+    _run("amixer", "-q", "-c", card, "sset", "PCM", f"{HW_VOLUME}%")
+    return True
 
 
 def make_default():

@@ -50,6 +50,7 @@ Check yours with `lsusb | grep 1532`. Other BlackShark models use different prot
 
 - Python 3 with PyGObject (GTK 3), which most desktops ship by default
 - PipeWire with `pactl` and `parec` (`pulseaudio-utils` on Fedora)
+- `amixer` (`alsa-utils`), to clear a volume cap left in the dongle by another computer
 - [EasyEffects](https://github.com/wwmm/easyeffects) 7.x, the native (non-Flatpak) build, for voice enhancement
 - The Calf LV2 plugins (`calf-plugins`). The installer adds these on Debian, Ubuntu and Mint.
 - A tray icon needs Cinnamon (XApp), or a desktop with AppIndicator support. Without one, the app opens as a normal window.
@@ -84,8 +85,8 @@ With voice enhancement on, apps record from **Easy Effects Source**, which the a
 ## Good to know
 
 - **Game, Music and Movie** are built into the headset's firmware and can't be read back, so the app shows them as built-in curves rather than sliders. **Custom** and the **Esports** profiles show their real curves.
-- **The volume wheel on the headset** changes volume inside the headset, and over the dongle it doesn't report its position to the computer, so the on-screen volume can't follow it.
-- **Volume is scaled in software** for this headset, the same in analog and digital mode, via a WirePlumber rule in `~/.config/wireplumber/`.
+- **The volume wheel on the headset** changes volume inside the headset, and over the dongle it doesn't report its position to the computer, so the on-screen volume can't follow it. On firmware 2.6 it is reported to send volume keys instead.
+- **Volume is scaled in software** for this headset, the same in analog and digital mode, via a WirePlumber rule in `~/.config/wireplumber/`. The dongle also remembers a hardware volume, which would cap the loudness if another computer left it low, so the app sets it to 70% when it starts or the dongle is plugged in.
 - **Auto power-off** is the headset's own timer, and it only runs while nothing is streaming. An open Sound settings window keeps the mic streaming for its level meter, so after two unused minutes the app detaches that meter; it comes back when the headset is next in use. Apps that are playing or recording, even silently, keep the headset on.
 - **THX Spatial Audio** is proprietary Windows software and isn't available.
 
