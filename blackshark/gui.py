@@ -320,8 +320,8 @@ class MicMeter:
         except FileNotFoundError:
             print("parec not found (install pulseaudio-utils): mic test unavailable", file=sys.stderr)
             return False
-        return True
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+        return True
 
     def stop(self):
         if self.proc:
@@ -332,8 +332,8 @@ class MicMeter:
         chunk = 16000 // 25 * 2
         while proc.poll() is None:
             data = proc.stdout.read(chunk)
-            if not data:
-                break
+            if len(data) < chunk:
+                break  # stopped, possibly mid-sample
             a = array.array("h", data)
             peak = max(abs(x) for x in a) / 32768
             rms = math.sqrt(sum(x * x for x in a) / len(a)) / 32768
